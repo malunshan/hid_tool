@@ -93,6 +93,20 @@ class HidWindow(QMainWindow):
         payload_row.addWidget(self.send_btn)
         layout.addLayout(payload_row)
 
+        # Padding row
+        pad_row = QHBoxLayout()
+        self.pad_len_spin = QSpinBox()
+        self.pad_len_spin.setRange(0, 1024)
+        self.pad_len_spin.setValue(0)
+        self.pad_byte_input = QLineEdit("00")
+        self.pad_byte_input.setMaximumWidth(80)
+        self.pad_byte_input.setPlaceholderText("00")
+        pad_row.addWidget(QLabel("Pad to length (bytes)"))
+        pad_row.addWidget(self.pad_len_spin)
+        pad_row.addWidget(QLabel("Pad byte (hex)"))
+        pad_row.addWidget(self.pad_byte_input)
+        layout.addLayout(pad_row)
+
         # Read row
         read_row = QHBoxLayout()
         self.report_len_spin = QSpinBox()
@@ -183,6 +197,7 @@ class HidWindow(QMainWindow):
             return
         try:
             payload = self._build_payload(text)
+            payload = self._apply_padding(payload)
         except ValueError as exc:
             QMessageBox.warning(self, "HID", str(exc))
             return
@@ -222,6 +237,13 @@ class HidWindow(QMainWindow):
             body = list(text.encode("utf-8"))
         return ([report_id] + body) if report_id is not None else body
 
+    def _apply_padding(self, payload: List[int]) -> List[int]:
+        target = self.pad_len_spin.value()
+        if target <= 0 or len(payload) >= target:
+            return payload
+        pad_byte = self._parse_pad_byte()
+        return payload + [pad_byte] * (target - len(payload))
+
     def _parse_report_id(self) -> Optional[int]:
         raw = self.report_id_input.text().strip()
         if not raw:
@@ -232,6 +254,19 @@ class HidWindow(QMainWindow):
             raise ValueError("Report ID must be an integer")
         if value < 0 or value > 255:
             raise ValueError("Report ID must be 0-255")
+        return value
+
+    def _parse_pad_byte(self) -> int:
+        raw = self.pad_byte_input.text().strip() or "00"
+        cleaned = raw.lower().replace("0x", "")
+        if len(cleaned) == 0 or len(cleaned) > 2:
+            raise ValueError("Pad byte must be 1 byte hex")
+        try:
+            value = int(cleaned, 16)
+        except ValueError:
+            raise ValueError("Pad byte must be hex")
+        if value < 0 or value > 255:
+            raise ValueError("Pad byte must be 0-255")
         return value
 
     def _to_hex(self, data: List[int]) -> str:
